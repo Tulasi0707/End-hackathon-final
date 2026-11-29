@@ -1,0 +1,193 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: eduassess-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: Tulasi@2006
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - mysql_data:/var/lib/mysql
+    networks:
+      - eduassess-net
+
+  eureka-server:
+    build:
+      context: ./eureka-server
+      dockerfile: Dockerfile
+    container_name: eduassess-eureka
+    restart: always
+    ports:
+      - "8761:8761"
+    networks:
+      - eduassess-net
+
+  auth-service:
+    build:
+      context: ./auth-service/auth-service
+      dockerfile: Dockerfile
+    container_name: eduassess-auth
+    restart: always
+    ports:
+      - "8081:8081"
+    depends_on:
+      - mysql
+      - eureka-server
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/auth_db?createDatabaseIfNotExist=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: Tulasi@2006
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      JWT_SECRET: EduAssessGlobalPS012SecretKeyForJWTAuthentication2026
+    networks:
+      - eduassess-net
+
+  exam-service:
+    build:
+      context: ./exam-service/exam-service
+      dockerfile: Dockerfile
+    container_name: eduassess-exam
+    restart: always
+    ports:
+      - "8082:8082"
+    depends_on:
+      - mysql
+      - eureka-server
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/exam_db?createDatabaseIfNotExist=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: Tulasi@2006
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      INTERNAL_SERVICE_KEY: EduAssess-Internal-2026
+      JWT_SECRET: EduAssessGlobalPS012SecretKeyForJWTAuthentication2026
+    networks:
+      - eduassess-net
+
+  submission-service:
+    build:
+      context: ./submission-service/submission-service
+      dockerfile: Dockerfile
+    container_name: eduassess-submission
+    restart: always
+    ports:
+      - "8083:8083"
+    depends_on:
+      - mysql
+      - eureka-server
+      - exam-service
+      - evaluation-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/submission_db?createDatabaseIfNotExist=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: Tulasi@2006
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      INTERNAL_SERVICE_KEY: EduAssess-Internal-2026
+      EXAM_SERVICE_URL: http://exam-service:8082
+      EVALUATION_SERVICE_URL: http://evaluation-service:8084
+      JWT_SECRET: EduAssessGlobalPS012SecretKeyForJWTAuthentication2026
+    networks:
+      - eduassess-net
+
+  evaluation-service:
+    build:
+      context: ./evaluation-service/evaluation-service
+      dockerfile: Dockerfile
+    container_name: eduassess-evaluation
+    restart: always
+    ports:
+      - "8084:8084"
+    depends_on:
+      - mysql
+      - eureka-server
+      - exam-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/evaluation_db?createDatabaseIfNotExist=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: Tulasi@2006
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      INTERNAL_SERVICE_KEY: EduAssess-Internal-2026
+      EXAM_SERVICE_URL: http://exam-service:8082
+      JWT_SECRET: EduAssessGlobalPS012SecretKeyForJWTAuthentication2026
+    networks:
+      - eduassess-net
+
+  feedback-service:
+    build:
+      context: ./feedback-service/feedback-service
+      dockerfile: Dockerfile
+    container_name: eduassess-feedback
+    restart: always
+    ports:
+      - "8085:8085"
+    depends_on:
+      - mysql
+      - eureka-server
+      - exam-service
+      - submission-service
+      - evaluation-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/feedback_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: Tulasi@2006
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      INTERNAL_SERVICE_KEY: EduAssess-Internal-2026
+      EXAM_SERVICE_URL: http://exam-service:8082
+      SUBMISSION_SERVICE_URL: http://submission-service:8083
+      EVALUATION_SERVICE_URL: http://evaluation-service:8084
+      JWT_SECRET: EduAssessGlobalPS012SecretKeyForJWTAuthentication2026
+    networks:
+      - eduassess-net
+
+  ai-chat-service:
+    build:
+      context: ./ai-chat-service/ai-chat-service
+      dockerfile: Dockerfile
+    container_name: eduassess-ai-chat
+    restart: always
+    ports:
+      - "8086:8086"
+    depends_on:
+      - mysql
+      - eureka-server
+      - feedback-service
+      - submission-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ai_chat_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: Tulasi@2006
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      AI_PROVIDER: ${AI_PROVIDER:-GEMINI}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      FEEDBACK_SERVICE_URL: http://feedback-service:8085
+      SUBMISSION_SERVICE_URL: http://submission-service:8083
+      EVALUATION_SERVICE_URL: http://evaluation-service:8084
+      JWT_SECRET: EduAssessGlobalPS012SecretKeyForJWTAuthentication2026
+    networks:
+      - eduassess-net
+
+  api-gateway:
+    build:
+      context: ./api-gateway/api-gateway
+      dockerfile: Dockerfile
+    container_name: eduassess-gateway
+    restart: always
+    ports:
+      - "8080:8080"
+    depends_on:
+      - eureka-server
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    networks:
+      - eduassess-net
+
+volumes:
+  mysql_data:
+
+networks:
+  eduassess-net:
+    driver: bridge
